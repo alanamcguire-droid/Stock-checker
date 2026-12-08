@@ -14,6 +14,15 @@ SITES=(
   "thekidcollective|https://thekidcollective.co.uk|needoh"
 )
 
+# Case-insensitive keywords for products we especially want (e.g. the NeeDoh
+# Jelly Hops scented bunnies). Matching restocks get a bunny tag and are listed
+# first, under their own heading.
+WATCH_KEYWORDS=(
+  "jelly hops"
+  "bunny"
+  "bunnies"
+)
+
 STATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state"
 USER_AGENT="Mozilla/5.0 (compatible; StockChecker/1.0)"
 
@@ -21,6 +30,15 @@ mkdir -p "$STATE_DIR"
 
 overall_status=0
 all_newly_in_stock=""
+bunny_restocks=""
+
+is_watched() {
+  local text="${1,,}" kw
+  for kw in "${WATCH_KEYWORDS[@]}"; do
+    [[ "$text" == *"${kw,,}"* ]] && return 0
+  done
+  return 1
+}
 
 for site in "${SITES[@]}"; do
   IFS='|' read -r key base_url collection <<< "$site"
@@ -77,7 +95,11 @@ for site in "${SITES[@]}"; do
       ' "$state_file")
       if [[ "$was_available" == "false" && "$available" == "true" ]]; then
         url="${base_url}/products/${handle}"
-        all_newly_in_stock+="[$key] ${title} (${variant}) - ${url}"$'\n'
+        if is_watched "$title $handle"; then
+          bunny_restocks+="🐰 [$key] ${title} (${variant}) - ${url}"$'\n'
+        else
+          all_newly_in_stock+="[$key] ${title} (${variant}) - ${url}"$'\n'
+        fi
       fi
     done <<< "$current"
   fi
@@ -89,9 +111,21 @@ for site in "${SITES[@]}"; do
   ' > "$state_file"
 done
 
+if [[ -n "$bunny_restocks" ]]; then
+  cat <<'BUNNY'
+  (\(\        (\_/)
+  ( -.-)  hop! ( •.•)
+  o_(")(")     (")(")
+BUNNY
+  echo "BUNNY RESTOCK DETECTED (Jelly Hops watchlist):"
+  echo "$bunny_restocks"
+fi
+
 if [[ -n "$all_newly_in_stock" ]]; then
   echo "RESTOCK DETECTED:"
   echo "$all_newly_in_stock"
+elif [[ -n "$bunny_restocks" ]]; then
+  :
 elif [[ "$overall_status" == "0" ]]; then
   echo "No restocks. All tracked variants unchanged or still out of stock."
 fi
